@@ -72,9 +72,11 @@ void GLWidget::initializeGL()
     initializeOpenGLFunctions();
     glEnable(GL_DEPTH_TEST);
 
+    // Use absolute paths directly
     const QString projectRoot = "D:/Workspace/QT/sss";
     const QString shadersPath = projectRoot + "/shaders";
 
+    // Log to file
     QFile logFile("D:/Workspace/QT/sss/init_log.txt");
     if (logFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream out(&logFile);
@@ -195,7 +197,7 @@ void GLWidget::initializeGL()
     }
 
     m_model.setToIdentity();
-    m_model.scale(0.5f);  // Increased from 0.1 for better visibility
+    m_model.scale(1.0f);
 
     recreateFbos(width(), height());
 }
@@ -312,9 +314,11 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event)
 
     const float sensitivity = 0.005f;
 
+    // Left click: rotate
     if (event->buttons() & Qt::LeftButton) {
         m_camera.rotate(delta.x() * sensitivity, -delta.y() * sensitivity);
     }
+    // Right click: pan
     else if (event->buttons() & Qt::RightButton) {
         m_camera.pan(delta.x(), delta.y());
     }
@@ -322,6 +326,7 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event)
 
 void GLWidget::wheelEvent(QWheelEvent *event)
 {
+    // More sensitive zoom (increased multiplier for faster zoom)
     const float delta = -event->angleDelta().y() / 120.0f * 1.5f;
     m_camera.zoom(delta);
 }

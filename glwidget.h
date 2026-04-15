@@ -1,3 +1,5 @@
+#pragma once
+
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLShaderProgram>
@@ -58,12 +60,12 @@ private:
 
     QVector3D m_lightPos = QVector3D(0.0f, 0.0f, 2.5f);
     QVector3D m_objectColor = QVector3D(0.7f, 0.4f, 0.4f);
-    float m_transmittanceScale = 0.15f;  // Reduced from 0.5
+    float m_transmittanceScale = 0.6f;  // Increased for visible SSS
     float m_powBase = 2.0f;
     float m_powFactor = 1.5f;
 
     // SSSS parameters
-    float m_sssIntensity = 1.5f;  // Reduced from 3.0
+    float m_sssIntensity = 3.5f;  // Increased for strong SSS effect
     float m_sssWidth = 1.0f;
     int m_sssEnabled = 1;
 

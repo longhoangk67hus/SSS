@@ -46,7 +46,9 @@ void main()
     // Basic diffuse + ambient
     float diff = max(dot(norm, lightDir), 0.0);
     vec3 diffuse = diff * albedo * lightColor;
-    vec3 ambient = 0.25 * albedo;  // Increased ambient for more overall brightness
+    // Reduce ambient when SSS is disabled to show the difference
+    float ambientStrength = (sssEnabled == 1) ? 0.25 : 0.1;
+    vec3 ambient = ambientStrength * albedo;
 
     // Advanced SSS with better thin-area detection
     vec3 sssColor = vec3(0.0);
