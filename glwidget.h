@@ -8,7 +8,7 @@
 #include <QVector2D>
 #include <QVector3D>
 
-#include "mesh.h"
+#include "Mesh.h"
 #include "camera.h"
 
 // Forward declare texture loader
@@ -39,37 +39,45 @@ private:
     Mesh m_mesh;
     Camera m_camera;
 
-    QOpenGLShaderProgram m_shadowProgram;
-    QOpenGLShaderProgram m_irradianceProgram;
-    QOpenGLShaderProgram m_screenProgram;
-    QOpenGLShaderProgram m_ssssProgram;
-    QOpenGLShaderProgram m_blurProgram;
+    // SSS Pipeline shaders
+    QOpenGLShaderProgram m_gbufferProgram;           // Pass 1: G-buffer
+    QOpenGLShaderProgram m_depthFrontProgram;        // Pass 2: Front depth
+    QOpenGLShaderProgram m_depthBackProgram;         // Pass 3: Back depth
+    QOpenGLShaderProgram m_blurProgram;              // Pass 4-5: Separable blur
+    QOpenGLShaderProgram m_ssssFinalProgram;         // Pass 6: SSS final
+    QOpenGLShaderProgram m_screenProgram;            // Final screen blit
 
-    QOpenGLFramebufferObject *m_shadowFbo = nullptr;
-    QOpenGLFramebufferObject *m_irradianceFbo = nullptr;
-    QOpenGLFramebufferObject *m_ssssFbo = nullptr;
-    QOpenGLFramebufferObject *m_blurFbo1 = nullptr;
-    QOpenGLFramebufferObject *m_blurFbo2 = nullptr;
+    // SSS Pipeline FBOs
+    QOpenGLFramebufferObject *m_gbufferFbo = nullptr;        // G-buffer
+    QOpenGLFramebufferObject *m_depthFrontFbo = nullptr;     // Front depth
+    QOpenGLFramebufferObject *m_depthBackFbo = nullptr;      // Back depth
+    QOpenGLFramebufferObject *m_irradianceFbo = nullptr;     // Irradiance before blur
+    QOpenGLFramebufferObject *m_blurFbo1 = nullptr;          // Blur pass 1 (horizontal)
+    QOpenGLFramebufferObject *m_blurFbo2 = nullptr;          // Blur pass 2 (vertical)
+    QOpenGLFramebufferObject *m_sssResultFbo = nullptr;      // Final SSS result
 
     GLuint m_quadVao = 0;
     GLuint m_quadVbo = 0;
+    QPoint m_lastMouse;
+    QTimer m_frameTimer;
 
     QMatrix4x4 m_model;
     QMatrix4x4 m_proj;
-    QMatrix4x4 m_lightProj;
 
     QVector3D m_lightPos = QVector3D(0.0f, 0.0f, 2.5f);
-    QVector3D m_objectColor = QVector3D(0.7f, 0.4f, 0.4f);
-    float m_transmittanceScale = 0.6f;  // Increased for visible SSS
-    float m_powBase = 2.0f;
-    float m_powFactor = 1.5f;
 
-    // SSSS parameters
-    float m_sssIntensity = 3.5f;  // Increased for strong SSS effect
-    float m_sssWidth = 1.0f;
-    int m_sssEnabled = 1;
+    // Jade material parameters
+    QVector3D m_jadeScatterColor = QVector3D(0.2f, 0.9f, 0.6f);  // Green scatter for jade
+    float m_jadeThicknessScale = 2.0f;
+    float m_jadeIntensity = 1.5f;
 
-    QPoint m_lastMouse;
+    // SSS toggle
+    bool m_sssEnabled = true;
 
-    QTimer m_frameTimer;
+    // Gaussian blur parameters
+    static constexpr int BLUR_RADIUS = 8;
+    static constexpr float BLUR_SIGMA = 2.0f;
+    std::vector<float> m_gaussianKernel;
+    float m_near = 0.1f;
+    float m_far = 100.0f;
 };
