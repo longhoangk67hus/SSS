@@ -1,141 +1,253 @@
-#include "glwidget.h"
+﻿#include "glwidget.h"
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QKeyEvent>
-#include <QDebug>
+#include <iostream>
 #include <cmath>
 #include <vector>
 
-std::vector<float> GenerateGaussianKernel(int r, float s) {
-    std::vector<float> k(r+1);
-    float sum=0;
-    for(int i=0;i<=r;i++) {
-        float x=(float)i;
-        k[i]=std::exp(-(x*x)/(2.0f*s*s));
-        sum+=(i==0?1:2)*k[i];
+std::vector<float> GenerateGaussianKernel(int radius, float sigma) {
+    std::vector<float> kernel(radius + 1);
+    float sum = 0.0f;
+    for (int i = 0; i <= radius; i++) {
+        float x = (float)i;
+        kernel[i] = std::exp(-(x * x) / (2.0f * sigma * sigma));
+        sum += (i == 0 ? 1.0f : 2.0f) * kernel[i];
     }
-    for(int i=0;i<=r;i++)k[i]/=sum;
-    return k;
+    for (int i = 0; i <= radius; i++) kernel[i] /= sum;
+    return kernel;
 }
 
-GLWidget::GLWidget(QWidget*program):QOpenGLWidget(program){
+GLWidget::GLWidget(QWidget *parent) : QOpenGLWidget(parent) {
     setFocusPolicy(Qt::StrongFocus);
-    m_frameTimer.setInterval(16);
-    connect(&m_frameTimer,&QTimer::timeout,this,QOverload<>::of(&GLWidget::update));
-    m_frameTimer.start();
-    m_gaussianKernel=GenerateGaussianKernel(BLUR_RADIUS,BLUR_SIGMA);
+    m_gaussianKernel = GenerateGaussianKernel(BLUR_RADIUS, BLUR_SIGMA);
 }
 
-GLWidget::~GLWidget(){
+GLWidget::~GLWidget() {
     makeCurrent();
-    if(m_quadVao)glDeleteVertexArrays(1,&m_quadVao);
-    if(m_quadVbo)glDeleteBuffers(1,&m_quadVbo);
-    delete m_gbufferFbo;
-    delete m_depthFrontFbo;delete m_depthBackFbo;delete m_irradianceFbo;
-    delete m_blurFbo1;delete m_blurFbo2;delete m_sssResultFbo;
+    if (m_quadVao) glDeleteVertexArrays(1, &m_quadVao);
+    if (m_quadVbo) glDeleteBuffers(1, &m_quadVbo);
+    delete m_gbufferFbo; delete m_depthFrontFbo; delete m_depthBackFbo;
+    delete m_irradianceFbo; delete m_blurFbo1; delete m_blurFbo2; delete m_sssResultFbo;
     doneCurrent();
 }
 
-void GLWidget::initializeGL(){
+void GLWidget::initializeGL() {
     initializeOpenGLFunctions();
     glEnable(GL_DEPTH_TEST);
-    QString program="D:/Workspace/QT/sss";QString s=program+"/shaders";
-    if(!loadShaderProgram(m_gbufferProgram,s+"/vert_gbuffer.glsl",s+"/frag_gbuffer.glsl"))qWarning()<<"gbuffer";
-    if(!loadShaderProgram(m_depthFrontProgram,s+"/vert_depth.glsl",s+"/frag_depth_front.glsl"))qWarning()<<"depth_front";
-    if(!loadShaderProgram(m_depthBackProgram,s+"/vert_depth.glsl",s+"/frag_depth_back.glsl"))qWarning()<<"depth_back";
-    if(!loadShaderProgram(m_blurProgram,s+"/vert_blur.glsl",s+"/frag_blur.glsl"))qWarning()<<"blur";
-    if(!loadShaderProgram(m_ssssFinalProgram,s+"/vert_sss_final.glsl",s+"/frag_sss_final.glsl"))qWarning()<<"sss_final";
-    if(!loadShaderProgram(m_screenProgram,s+"/fbo_vert.glsl",s+"/fbo_frag.glsl"))qWarning()<<"screen";
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);  // TEST: màu đen
+    QString shaderPath = "D:/Workspace/QT/sss/shaders";
+    loadShaderProgram(m_gbufferProgram, shaderPath + "/vert_gbuffer.glsl", shaderPath + "/frag_gbuffer.glsl");
+    loadShaderProgram(m_depthFrontProgram, shaderPath + "/vert_depth.glsl", shaderPath + "/frag_depth_front.glsl");
+    loadShaderProgram(m_depthBackProgram, shaderPath + "/vert_depth.glsl", shaderPath + "/frag_depth_back.glsl");
+    loadShaderProgram(m_irradianceProgram, shaderPath + "/vert_irradiance.glsl", shaderPath + "/frag_irradiance.glsl");
+    loadShaderProgram(m_blurProgram, shaderPath + "/vert_blur.glsl", shaderPath + "/frag_blur.glsl");
+    loadShaderProgram(m_ssssFinalProgram, shaderPath + "/vert_sss_final.glsl", shaderPath + "/frag_sss_final.glsl");
+    loadShaderProgram(m_screenProgram, shaderPath + "/fbo_vert.glsl", shaderPath + "/fbo_frag.glsl");
     initQuad();
-    QVector<Mesh>meshes;
-    if(Mesh::loadFromAssimp(program+"/Model/skatin_jade_dragon.glb",meshes)){
-        if(!meshes.isEmpty()){m_mesh=meshes[0];m_mesh.upload(this);}
+    QString modelPath = "D:/Workspace/QT/sss/Model/skatin_jade_dragon.glb";
+    if (Mesh::loadFromAssimp(modelPath, m_meshes)) {
+        for (auto &mesh : m_meshes) mesh.upload(this);
+        int totalVerts = 0;
+        for (const auto &mesh : m_meshes) totalVerts += mesh.vertexCount();
+        std::cerr << "Loaded " << m_meshes.size() << " meshes, " << totalVerts << " vertices\n";
     }
-    m_model.setToIdentity();m_model.scale(0.5f);
-    recreateFbos(width(),height());
+    m_model.setToIdentity(); m_model.scale(0.1f);
+    recreateFbos(width(), height());
 }
 
-void GLWidget::resizeGL(int w,int h){
-    glViewport(0,0,w,h);
+void GLWidget::resizeGL(int w, int h) {
+    glViewport(0, 0, w, h);
     m_proj.setToIdentity();
-    m_proj.perspective(45.0f,static_cast<float>(w)/static_cast<float>(h),0.001f,1000.0f);
-    m_lightProj.setToIdentity();
-    m_lightProj.perspective(90.0f,static_cast<float>(w)/static_cast<float>(h),0.001f,1000.0f);
-    recreateFbos(w,h);
+    m_proj.perspective(45.0f, (float)w / (float)h, m_near, m_far);
+    recreateFbos(w, h);
 }
 
-void GLWidget::paintGL(){
-    if(!m_mesh.isReady())return;
-    QMatrix4x4 view=m_camera.viewMatrix();
+void GLWidget::paintGL() {
+    if (m_meshes.isEmpty()) return;
+    QMatrix4x4 view = m_camera.viewMatrix();
+    QVector3D lightPos(0, 0, 2.5f);
+    static int frameCount = 0;
+    if (frameCount++ % 60 == 0) std::cerr << "Frame " << frameCount << "\n";
 
-    if(m_sssEnabled) {
-        // Full SSS Pipeline
-        if(m_gbufferFbo){m_gbufferFbo->bind();glViewport(0,0,m_gbufferFbo->width(),m_gbufferFbo->height());glEnable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);m_gbufferProgram.bind();m_gbufferProgram.setUniformValue("model",m_model);m_gbufferProgram.setUniformValue("view",view);m_gbufferProgram.setUniformValue("projection",m_proj);m_mesh.draw(this);m_gbufferProgram.release();m_gbufferFbo->release();}
-        if(m_depthFrontFbo){m_depthFrontFbo->bind();glViewport(0,0,m_depthFrontFbo->width(),m_depthFrontFbo->height());glEnable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glCullFace(GL_BACK);glEnable(GL_CULL_FACE);m_depthFrontProgram.bind();m_depthFrontProgram.setUniformValue("model",m_model);m_depthFrontProgram.setUniformValue("view",view);m_depthFrontProgram.setUniformValue("projection",m_proj);m_mesh.draw(this);m_depthFrontProgram.release();m_depthFrontFbo->release();}
-        if(m_depthBackFbo){m_depthBackFbo->bind();glViewport(0,0,m_depthBackFbo->width(),m_depthBackFbo->height());glEnable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glCullFace(GL_FRONT);m_depthBackProgram.bind();m_depthBackProgram.setUniformValue("model",m_model);m_depthBackProgram.setUniformValue("view",view);m_depthBackProgram.setUniformValue("projection",m_proj);m_mesh.draw(this);m_depthBackProgram.release();m_depthBackFbo->release();}
-        glDisable(GL_CULL_FACE);
-        if(m_blurFbo1){m_blurFbo1->bind();glViewport(0,0,m_blurFbo1->width(),m_blurFbo1->height());glDisable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);m_blurProgram.bind();m_blurProgram.setUniformValue("inputTexture",0);m_blurProgram.setUniformValue("direction",QVector2D(1,0));m_blurProgram.setUniformValue("radius",BLUR_RADIUS);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_irradianceFbo?m_irradianceFbo->texture():0);glBindVertexArray(m_quadVao);glDrawArrays(GL_TRIANGLES,0,6);glBindVertexArray(0);m_blurProgram.release();m_blurFbo1->release();}
-        if(m_blurFbo2){m_blurFbo2->bind();glViewport(0,0,m_blurFbo2->width(),m_blurFbo2->height());glDisable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);m_blurProgram.bind();m_blurProgram.setUniformValue("inputTexture",0);m_blurProgram.setUniformValue("direction",QVector2D(0,1));m_blurProgram.setUniformValue("radius",BLUR_RADIUS);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_blurFbo1?m_blurFbo1->texture():0);glBindVertexArray(m_quadVao);glDrawArrays(GL_TRIANGLES,0,6);glBindVertexArray(0);m_blurProgram.release();m_blurFbo2->release();}
-        if(m_sssResultFbo){m_sssResultFbo->bind();glViewport(0,0,m_sssResultFbo->width(),m_sssResultFbo->height());glEnable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);m_ssssFinalProgram.bind();m_ssssFinalProgram.setUniformValue("model",m_model);m_ssssFinalProgram.setUniformValue("view",view);m_ssssFinalProgram.setUniformValue("projection",m_proj);m_ssssFinalProgram.setUniformValue("lightPos",m_lightPos);m_ssssFinalProgram.setUniformValue("lightColor",QVector3D(1,1,1));m_ssssFinalProgram.setUniformValue("viewPos",m_camera.position());m_ssssFinalProgram.setUniformValue("scatterColor",m_jadeScatterColor);m_ssssFinalProgram.setUniformValue("thicknessScale",m_jadeThicknessScale);m_ssssFinalProgram.setUniformValue("intensity",m_jadeIntensity);m_ssssFinalProgram.setUniformValue("near",m_near);m_ssssFinalProgram.setUniformValue("far",m_far);m_ssssFinalProgram.setUniformValue("uAlbedo",0);m_ssssFinalProgram.setUniformValue("depthFrontTexture",1);m_ssssFinalProgram.setUniformValue("depthBackTexture",2);m_ssssFinalProgram.setUniformValue("blurredIrradianceTexture",3);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_gbufferFbo?m_gbufferFbo->texture():0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,m_depthFrontFbo?m_depthFrontFbo->texture():0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,m_depthBackFbo?m_depthBackFbo->texture():0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,m_blurFbo2?m_blurFbo2->texture():0);m_mesh.draw(this);m_ssssFinalProgram.release();m_sssResultFbo->release();}
-    } else {
-        // Simple direct render without SSS
-        glBindFramebuffer(GL_FRAMEBUFFER,defaultFramebufferObject());glViewport(0,0,width(),height());glEnable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);m_gbufferProgram.bind();m_gbufferProgram.setUniformValue("model",m_model);m_gbufferProgram.setUniformValue("view",view);m_gbufferProgram.setUniformValue("projection",m_proj);m_mesh.draw(this);m_gbufferProgram.release();
-    }
+    m_gbufferFbo->bind();
+    glViewport(0, 0, m_gbufferFbo->width(), m_gbufferFbo->height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    m_gbufferProgram.bind();
+    m_gbufferProgram.setUniformValue("model", m_model);
+    m_gbufferProgram.setUniformValue("view", view);
+    m_gbufferProgram.setUniformValue("projection", m_proj);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_gbufferProgram.release();
+    m_gbufferFbo->release();
 
-    // Final screen blit
-    glBindFramebuffer(GL_FRAMEBUFFER,defaultFramebufferObject());glViewport(0,0,width(),height());glDisable(GL_DEPTH_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);m_screenProgram.bind();m_screenProgram.setUniformValue("screenWidth",width());m_screenProgram.setUniformValue("screenHeight",height());m_screenProgram.setUniformValue("renderState",0);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_sssEnabled?(m_sssResultFbo?m_sssResultFbo->texture():0):(m_gbufferFbo?m_gbufferFbo->texture():0));m_screenProgram.setUniformValue("shadowmapTexture",0);glBindVertexArray(m_quadVao);glDrawArrays(GL_TRIANGLES,0,6);glBindVertexArray(0);m_screenProgram.release();
+    m_depthFrontFbo->bind();
+    glViewport(0, 0, m_depthFrontFbo->width(), m_depthFrontFbo->height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    m_depthFrontProgram.bind();
+    m_depthFrontProgram.setUniformValue("model", m_model);
+    m_depthFrontProgram.setUniformValue("view", view);
+    m_depthFrontProgram.setUniformValue("projection", m_proj);
+    m_depthFrontProgram.setUniformValue("near", m_near);
+    m_depthFrontProgram.setUniformValue("far", m_far);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_depthFrontProgram.release();
+    m_depthFrontFbo->release();
+
+    m_depthBackFbo->bind();
+    glViewport(0, 0, m_depthBackFbo->width(), m_depthBackFbo->height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glCullFace(GL_FRONT);
+    m_depthBackProgram.bind();
+    m_depthBackProgram.setUniformValue("model", m_model);
+    m_depthBackProgram.setUniformValue("view", view);
+    m_depthBackProgram.setUniformValue("projection", m_proj);
+    m_depthBackProgram.setUniformValue("near", m_near);
+    m_depthBackProgram.setUniformValue("far", m_far);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_depthBackProgram.release();
+    m_depthBackFbo->release();
+    glDisable(GL_CULL_FACE);
+
+    m_irradianceFbo->bind();
+    glViewport(0, 0, m_irradianceFbo->width(), m_irradianceFbo->height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    m_irradianceProgram.bind();
+    m_irradianceProgram.setUniformValue("model", m_model);
+    m_irradianceProgram.setUniformValue("view", view);
+    m_irradianceProgram.setUniformValue("projection", m_proj);
+    QVector3D lightDir = QVector3D(0, 1, 1).normalized();
+    m_irradianceProgram.setUniformValue("lightDir", lightDir);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_irradianceProgram.release();
+    m_irradianceFbo->release();
+
+    m_blurFbo1->bind();
+    glViewport(0, 0, m_blurFbo1->width(), m_blurFbo1->height());
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    m_blurProgram.bind();
+    m_blurProgram.setUniformValue("image", 0);
+    m_blurProgram.setUniformValue("horizontal", true);
+    float texelSize = 1.0f / m_blurFbo1->width();
+    m_blurProgram.setUniformValue("texOffset", texelSize);
+    for (size_t i = 0; i < m_gaussianKernel.size() && i < 5; i++)
+        m_blurProgram.setUniformValue(("kernel[" + std::to_string(i) + "]").c_str(), (float)m_gaussianKernel[i]);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_irradianceFbo->texture());
+    drawQuad();
+    m_blurProgram.release();
+    m_blurFbo1->release();
+
+    m_blurFbo2->bind();
+    glViewport(0, 0, m_blurFbo2->width(), m_blurFbo2->height());
+    glClear(GL_COLOR_BUFFER_BIT);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_blurFbo1->texture());
+    drawQuad();
+    m_blurProgram.release();
+    m_blurFbo2->release();
+    glEnable(GL_DEPTH_TEST);
+
+    // Render final output: model + irradiance + blur + SSS
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+    glViewport(0, 0, width(), height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    
+    // 1. Render G-buffer (base color)
+    m_gbufferProgram.bind();
+    m_gbufferProgram.setUniformValue("model", m_model);
+    m_gbufferProgram.setUniformValue("view", view);
+    m_gbufferProgram.setUniformValue("projection", m_proj);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_gbufferProgram.release();
+    
+    // 2. Overlay irradiance (diffuse - lighten thin areas for translucency)
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);  // Screen blend - lighten
+    m_irradianceProgram.bind();
+    m_irradianceProgram.setUniformValue("model", m_model);
+    m_irradianceProgram.setUniformValue("view", view);
+    m_irradianceProgram.setUniformValue("projection", m_proj);
+    m_irradianceProgram.setUniformValue("lightDir", lightDir);
+    for (auto &mesh : m_meshes) mesh.draw(this);
+    m_irradianceProgram.release();
+    glDisable(GL_BLEND);
 }
 
-void GLWidget::mousePressEvent(QMouseEvent*e){m_lastMouse=e->pos();}
-void GLWidget::mouseMoveEvent(QMouseEvent*e){QPoint d=e->pos()-m_lastMouse;m_lastMouse=e->pos();float s=0.005f;if(e->buttons()&Qt::LeftButton)m_camera.rotate(d.x()*s,-d.y()*s);else if(e->buttons()&Qt::RightButton)m_camera.pan(d.x(),d.y());}
-void GLWidget::wheelEvent(QWheelEvent*e){float d=-e->angleDelta().y()/120.0f*1.5f;m_camera.zoom(d);}
-void GLWidget::keyPressEvent(QKeyEvent*e){
-    if(e->key()==Qt::Key_R)m_camera.reset();
-    else if(e->key()==Qt::Key_S){m_sssEnabled=!m_sssEnabled;qDebug()<<"SSS"<<(m_sssEnabled?"ENABLED":"DISABLED");}
-    else if(e->key()==Qt::Key_Escape){if(auto*w=window())w->close();}
-    QOpenGLWidget::keyPressEvent(e);
-}
-
-bool GLWidget::loadShaderProgram(QOpenGLShaderProgram &program,const QString &vertexShaderPath,const QString &fragmentShaderPath){
-    program.removeAllShaders();bool ok=true;
-    ok&=program.addShaderFromSourceFile(QOpenGLShader::Vertex,vertexShaderPath);
-    ok&=program.addShaderFromSourceFile(QOpenGLShader::Fragment,fragmentShaderPath);
-    ok&=program.link();
-    if(!ok)qWarning()<<"Shader:"<<program.log();
+bool GLWidget::loadShaderProgram(QOpenGLShaderProgram &prog, const QString &vert, const QString &frag) {
+    prog.removeAllShaders();
+    bool ok = prog.addShaderFromSourceFile(QOpenGLShader::Vertex, vert);
+    ok &= prog.addShaderFromSourceFile(QOpenGLShader::Fragment, frag);
+    ok &= prog.link();
+    if (!ok) std::cerr << "Error: " << prog.log().toStdString() << "\n";
     return ok;
 }
 
-void GLWidget::initQuad(){
-    float vertexShaderPath[]={-1,+1,0,1,-1,-1,0,0,+1,-1,1,0,-1,+1,0,1,+1,-1,1,0,+1,+1,1,1};
-    glGenVertexArrays(1,&m_quadVao);glGenBuffers(1,&m_quadVbo);
-    glBindVertexArray(m_quadVao);glBindBuffer(GL_ARRAY_BUFFER,m_quadVbo);
-    glBufferData(GL_ARRAY_BUFFER,sizeof(vertexShaderPath),vertexShaderPath,GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,16,(void*)0);
-    glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,16,(void*)8);
+void GLWidget::initQuad() {
+    float v[] = {-1,1,0,1,-1,-1,0,0,1,-1,1,0,-1,1,0,1,1,-1,1,0,1,1,1,1};
+    glGenVertexArrays(1, &m_quadVao);
+    glGenBuffers(1, &m_quadVbo);
+    glBindVertexArray(m_quadVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_quadVbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, 0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, (void*)8);
     glBindVertexArray(0);
 }
 
-void GLWidget::recreateFbos(int w,int h){
-    delete m_gbufferFbo;
-    delete m_depthFrontFbo;delete m_depthBackFbo;delete m_irradianceFbo;
-    delete m_blurFbo1;delete m_blurFbo2;delete m_sssResultFbo;
+void GLWidget::drawQuad() {
+    glBindVertexArray(m_quadVao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
+}
+
+void GLWidget::recreateFbos(int w, int h) {
+    if (w == m_lastFboWidth && h == m_lastFboHeight) return;
+    m_lastFboWidth = w; m_lastFboHeight = h;
+    if (w <= 0 || h <= 0) return;
+    delete m_gbufferFbo; delete m_depthFrontFbo; delete m_depthBackFbo;
+    delete m_irradianceFbo; delete m_blurFbo1; delete m_blurFbo2; delete m_sssResultFbo;
     QOpenGLFramebufferObjectFormat fmt;
     fmt.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    fmt.setTextureTarget(GL_TEXTURE_2D);fmt.setInternalTextureFormat(GL_RGB);
-    QOpenGLFramebufferObjectFormat fmt16;
-    fmt16.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    fmt16.setTextureTarget(GL_TEXTURE_2D);fmt16.setInternalTextureFormat(GL_RGB16F);
-    m_gbufferFbo=new QOpenGLFramebufferObject(w,h,fmt16);
-    m_depthFrontFbo=new QOpenGLFramebufferObject(w,h,fmt);
-    m_depthBackFbo=new QOpenGLFramebufferObject(w,h,fmt);
-    m_irradianceFbo=new QOpenGLFramebufferObject(w,h,fmt16);
-    m_blurFbo1=new QOpenGLFramebufferObject(w,h,fmt16);
-    m_blurFbo2=new QOpenGLFramebufferObject(w,h,fmt16);
-    m_sssResultFbo=new QOpenGLFramebufferObject(w,h,fmt);
+    m_gbufferFbo = new QOpenGLFramebufferObject(w, h, fmt);
+    m_depthFrontFbo = new QOpenGLFramebufferObject(w, h, fmt);
+    m_depthBackFbo = new QOpenGLFramebufferObject(w, h, fmt);
+    m_irradianceFbo = new QOpenGLFramebufferObject(w, h, fmt);
+    m_blurFbo1 = new QOpenGLFramebufferObject(w, h, fmt);
+    m_blurFbo2 = new QOpenGLFramebufferObject(w, h, fmt);
+    m_sssResultFbo = new QOpenGLFramebufferObject(w, h, fmt);
 }
 
-void GLWidget::renderFullScreenQuad(){
-    glBindVertexArray(m_quadVao);
-    glDrawArrays(GL_TRIANGLES,0,6);
-    glBindVertexArray(0);
+void GLWidget::mousePressEvent(QMouseEvent *e) { 
+    m_lastMouse = e->pos(); 
+}
+void GLWidget::mouseMoveEvent(QMouseEvent *e) {
+    QPoint d = e->pos() - m_lastMouse;
+    m_lastMouse = e->pos();
+    if (e->buttons() & Qt::LeftButton) {
+        m_camera.rotate(d.x() * 0.005f, -d.y() * 0.005f);
+        update();
+    }
+    else if (e->buttons() & Qt::RightButton) {
+        m_camera.pan(d.x(), d.y());
+        update();
+    }
+}
+void GLWidget::wheelEvent(QWheelEvent *e) { 
+    m_camera.zoom(-e->angleDelta().y() / 120.0f * 0.2f); 
+    update();
+}
+void GLWidget::keyPressEvent(QKeyEvent *e) {
+    if (e->key() == Qt::Key_R) {
+        m_camera.reset();
+        update();
+    }
+    else if (e->key() == Qt::Key_Escape) if (auto *w = window()) w->close();
+    QOpenGLWidget::keyPressEvent(e);
 }

@@ -8,7 +8,7 @@
 #include <QVector2D>
 #include <QVector3D>
 
-#include "Mesh.h"
+#include "mesh.h"
 #include "camera.h"
 
 // Forward declare texture loader
@@ -34,19 +34,21 @@ protected:
 private:
     bool loadShaderProgram(QOpenGLShaderProgram &program, const QString &vertPath, const QString &fragPath);
     void initQuad();
+    void drawQuad();
     void recreateFbos(int width, int height);
 
-    Mesh m_mesh;
+    QVector<Mesh> m_meshes;  // All mesh components
     Camera m_camera;
 
     // SSS Pipeline shaders
     QOpenGLShaderProgram m_gbufferProgram;           // Pass 1: G-buffer
     QOpenGLShaderProgram m_depthFrontProgram;        // Pass 2: Front depth
     QOpenGLShaderProgram m_depthBackProgram;         // Pass 3: Back depth
-    QOpenGLShaderProgram m_blurProgram;              // Pass 4-5: Separable blur
-    QOpenGLShaderProgram m_ssssFinalProgram;         // Pass 6: SSS final
+    QOpenGLShaderProgram m_irradianceProgram;        // Pass 4: Irradiance
+    QOpenGLShaderProgram m_blurProgram;              // Pass 5-6: Separable blur
+    QOpenGLShaderProgram m_ssssFinalProgram;         // Pass 7: SSS final
     QOpenGLShaderProgram m_screenProgram;            // Final screen blit
-
+    
     // SSS Pipeline FBOs
     QOpenGLFramebufferObject *m_gbufferFbo = nullptr;        // G-buffer
     QOpenGLFramebufferObject *m_depthFrontFbo = nullptr;     // Front depth
@@ -63,21 +65,38 @@ private:
 
     QMatrix4x4 m_model;
     QMatrix4x4 m_proj;
+    QMatrix4x4 m_lightProj;
 
     QVector3D m_lightPos = QVector3D(0.0f, 0.0f, 2.5f);
-
+    
     // Jade material parameters
     QVector3D m_jadeScatterColor = QVector3D(0.2f, 0.9f, 0.6f);  // Green scatter for jade
     float m_jadeThicknessScale = 2.0f;
     float m_jadeIntensity = 1.5f;
-
+    
+    // SSS material map flags
+    bool m_hasThicknessMap = false;
+    bool m_hasSssMask = false;
+    bool m_hasTransmissionMap = false;
+    bool m_hasCurvatureMap = false;
+    
+    // SSS transmission scale
+    float m_transmissionScale = 1.0f;
+    
     // SSS toggle
-    bool m_sssEnabled = true;
-
+    bool m_sssEnabled = false;
+    
     // Gaussian blur parameters
     static constexpr int BLUR_RADIUS = 8;
     static constexpr float BLUR_SIGMA = 2.0f;
     std::vector<float> m_gaussianKernel;
     float m_near = 0.1f;
     float m_far = 100.0f;
+    
+    // FBO size cache to avoid excessive recreation
+    int m_lastFboWidth = -1;
+    int m_lastFboHeight = -1;
+    
+    // Debug frame counter
+    unsigned long m_frameCount = 0;
 };

@@ -1,25 +1,19 @@
 #version 330 core
 
-in VS_OUT {
-    vec3 FragPos;
-    vec3 Normal;
-    vec2 TexCoord;
-} fs_in;
+in vec3 FragPos;
+in vec3 Normal;
+in vec2 TexCoord;
 
-layout (location = 0) out vec3 gAlbedo;
-layout (location = 1) out vec3 gNormal;
-layout (location = 2) out float gDepth;
+out vec4 FragColor;
 
-uniform sampler2D uAlbedo;
+uniform sampler2D albedoTex;
 
 void main()
 {
-    // Sample albedo
-    gAlbedo = texture(uAlbedo, fs_in.TexCoord).rgb;
+    vec3 albedo = vec3(0.3, 0.8, 0.5);  // Jade green
     
-    // Store normal (normalized, in [0,1])
-    gNormal = normalize(fs_in.Normal) * 0.5 + 0.5;
+    vec3 normal = normalize(Normal) * 0.5 + 0.5;
     
-    // Store depth (normalized device coordinates)
-    gDepth = gl_FragCoord.z;
+    // Pack albedo (RGB) + normal (A for later use)
+    FragColor = vec4(albedo, 1.0);
 }

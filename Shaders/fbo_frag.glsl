@@ -1,28 +1,19 @@
 #version 330 core
+
+in VS_OUT {
+    vec2 texCoord;
+} fs_in;
+
+uniform sampler2D screenTex;
+
 out vec4 FragColor;
-  
-in vec2 TexCoords;
 
-uniform sampler2D shadowmapTexture;
-uniform sampler2D irradianceTexture;
-uniform int screenWidth;
-uniform int screenHeight;
-uniform int renderState;
-uniform vec2 samplePositions[13];
-uniform vec3 sampleWeights[13];
-
-void main()
-{
-    // sample calculated irradiance
-    // using Gaussian kernel to approximate light spread
-    vec4 result = vec4(0, 0, 0, 1);
-    for (int i = 0; i < 13; i++) {
-        vec2 sampleCoords = TexCoords + samplePositions[i] * vec2(1.0/screenWidth, 1.0/screenHeight);
-        //vec4 sample = texture(irradianceTexture, sampleCoords)
-        //            * texture(shadowmapTexture, sampleCoords);
-        vec4 sample = texture(irradianceTexture, sampleCoords);
-        vec4 weight = vec4(sampleWeights[i], 1);
-        result += sample * weight;
-    }
-    FragColor = result;
+void main() {
+    vec3 color = texture(screenTex, fs_in.texCoord).rgb;
+    
+    // TEST: bỏ tone mapping
+    // color = color / (color + vec3(1.0));
+    // color = pow(color, vec3(1.0 / 2.2));
+    
+    FragColor = vec4(color, 1.0);
 }

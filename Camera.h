@@ -1,3 +1,5 @@
+#pragma once
+
 #include <QMatrix4x4>
 #include <QVector3D>
 #include <QtMath>
@@ -17,7 +19,7 @@ public:
 private:
     float m_yaw = 0.0f;
     float m_pitch = qDegreesToRadians(15.0f);  // Look slightly from above
-    float m_radius = 1.5f;  // Closer initial distance to model
+    float m_radius = 2.0f;  // Camera distance from origin
     float m_panX = 0.0f;
     float m_panY = 0.0f;
     float m_panZ = 0.0f;
