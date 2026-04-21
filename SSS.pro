@@ -1,52 +1,29 @@
-QT += widgets \
-    openglwidgets \
-    gui\
-    opengl
+QT += widgets gui opengl openglwidgets
 
-CONFIG += c++17
-
-# You can make your code fail to compile if it uses deprecated APIs.
-# In order to do so, uncomment the following line.
-#DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
+CONFIG += c++17 console
 
 SOURCES += \
-    Camera.cpp \
-    glwidget.cpp \
-    main.cpp \
-    mainwindow.cpp \
-    mesh.cpp
+    src/main.cpp \
+    src/glwidget.cpp \
+    src/mesh.cpp \
+    src/camera.cpp
 
 HEADERS += \
-    Camera.h \
-    glwidget.h \
-    mainwindow.h \
-    mesh.h
+    src/glwidget.h \
+    src/mesh.h \
+    src/camera.h
 
-FORMS += \
-    mainwindow.ui
+INCLUDEPATH += src
 
 # Assimp configuration
-ASSIMP_PATH = D:/Assimp/assimp
-INCLUDEPATH += $$ASSIMP_PATH/include
-INCLUDEPATH += $$ASSIMP_PATH/build/include
-LIBS += -L$$ASSIMP_PATH/build/lib -lassimp
+ASSIMP_PATH = "D:/Assimp/assimp-6.0.4"
+ASSIMP_BUILD = "D:/Assimp/assimp-6.0.4/build"
+INCLUDEPATH += $$ASSIMP_PATH/include $$ASSIMP_BUILD/include
+# Link with the MinGW-built import library
+LIBS += -L$$ASSIMP_BUILD/bin -lassimp
 
+# OpenGL functions
+DEFINES += QT_NO_KEYWORDS
 
-# Default rules for deployment.
-qnx: target.path = /tmp/$${TARGET}/bin
-else: unix:!android: target.path = /opt/$${TARGET}/bin
-!isEmpty(target.path): INSTALLS += target
-
-DISTFILES += \
-    Model/Head.fbx \
-    Shaders/fbo_frag.glsl \
-    Shaders/fbo_vert.glsl \
-    Shaders/frag_shadowmap.glsl \
-    Shaders/frag_ssss.glsl \
-    Shaders/vert_shadowmap.glsl \
-    Shaders/vert_ssss.glsl \
-    Shaders/vert_ssss.glsl \
-    Texture/Face_Albedo.tga \
-    Texture/Face_Normal.tga \
-    Texture/Face_Roughness.tga \
-    Texture/Face_Specular.tga
+# Ensure shaders/models are reachable from run directory
+# (Qt Creator usually runs from the build folder)
