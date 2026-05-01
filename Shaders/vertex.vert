@@ -9,12 +9,15 @@ out vec3 camDir;
 out vec4 vertexLightCoord;
 out float vertexLightDist;
 
-struct CameraData {
+
+struct CameraData
+{
     mat4 proj;
     mat4 view;
 };
 
-struct DirectionalLightData {
+struct DirectionalLightData
+{
     mat4 biasProjView;
     mat4 projView;
     mat4 view;
@@ -25,11 +28,11 @@ uniform CameraData camera;
 uniform DirectionalLightData light;
 
 void main() {
-    gl_Position = camera.proj * camera.view * vec4(position, 1.0);
-    camDir = -vec3(camera.view * vec4(position, 1.0));
-    vertexNormal = normal;
-    vertexCameraNormal = normalize(mat3(camera.view) * normal);
-    vertexLightCoord = light.biasProjView * vec4(position, 1.0);
-    vertexLightDist = length(light.view * vec4(position, 1.0));
-    lightDir = -light.dir;
+  gl_Position = camera.proj * camera.view * vec4(position, 1.0);
+  camDir = -vec3(camera.view *vec4(position, 1.0));
+  vertexNormal = normal;
+  vertexCameraNormal = normalize(mat3(camera.view)*normal);
+  vertexLightCoord = light.biasProjView * vec4(position, 1.0);
+  vertexLightDist = length(light.view * vec4(position, 1.0));
+  lightDir = -light.dir;
 }

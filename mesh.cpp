@@ -1,4 +1,4 @@
-﻿#include "Mesh.h"
+#include "Mesh.h"
 
 #include <QDebug>
 #include <QDir>
@@ -29,26 +29,25 @@ void Mesh::upload(QOpenGLFunctions_3_3_Core* gl)
                      m_vertices.constData(),
                      GL_STATIC_DRAW);
 
-    // position
+    // position (0)
     gl->glEnableVertexAttribArray(0);
-    gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
-                              sizeof(Vertex),
-                              (void*)offsetof(Vertex, position));
+    gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, position));
 
-    // normal
+    // normal (1)
     gl->glEnableVertexAttribArray(1);
-    gl->glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
-                              sizeof(Vertex),
-                              (void*)offsetof(Vertex, normal));
+    gl->glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, normal));
 
-    // uv
+    // uv (2)
     gl->glEnableVertexAttribArray(2);
-    gl->glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE,
-                              sizeof(Vertex),
-                              (void*)offsetof(Vertex, uv));
+    gl->glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, uv));
+
+    // tangent (3)
+    gl->glEnableVertexAttribArray(3);
+    gl->glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, tangent));
 
     gl->glBindVertexArray(0);
 }
+
 
 // =====================
 // Draw
@@ -72,14 +71,16 @@ void Mesh::draw(QOpenGLFunctions_3_3_Core* gl,
         unit++;
     };
 
-    bindTex(m_material.albedo, "albedoTex");
-    bindTex(m_material.normal, "normalTex");
-    bindTex(m_material.thickness, "thicknessMap");
-    bindTex(m_material.sssMask, "sssMask");
+    bindTex(m_material.albedo, "u_albedoMap");
+    bindTex(m_material.normal, "u_normalMap");
+    bindTex(m_material.metallic, "u_metallicMap");
+    bindTex(m_material.roughness, "u_roughnessMap");
 
-    shader.setUniformValue("hasNormalMap", m_material.hasNormal);
-    shader.setUniformValue("hasThicknessMap", m_material.hasThickness);
-    shader.setUniformValue("hasSSSMask", m_material.hasMask);
+    shader.setUniformValue("u_hasAlbedoMap", m_material.albedo.isValid());
+    shader.setUniformValue("u_hasNormalMap", m_material.normal.isValid());
+    shader.setUniformValue("u_hasMetallicMap", m_material.metallic.isValid());
+    shader.setUniformValue("u_hasRoughnessMap", m_material.roughness.isValid());
+
 
     gl->glBindVertexArray(m_vao);
     gl->glDrawArrays(GL_TRIANGLES, 0, m_vertices.size());
@@ -128,7 +129,20 @@ Mesh Mesh::buildFromAssimp(const aiMesh* mesh)
                 v.uv = QVector2D(t.x, t.y);
             }
 
+            // tangent
+            if (mesh->HasTangentsAndBitangents())
+            {
+                const aiVector3D& tan = mesh->mTangents[idx];
+                v.tangent = QVector3D(tan.x, tan.y, tan.z);
+            }
+            else
+            {
+                v.tangent = QVector3D(1, 0, 0);
+            }
+
+
             m.m_vertices.append(v);
+
         }
     }
 
@@ -151,8 +165,10 @@ bool Mesh::loadFromAssimp(const QString& path, QVector<Mesh>& outMeshes, int max
         QDir::toNativeSeparators(path).toStdString(),
         aiProcess_Triangulate |
         aiProcess_GenNormals |
+        aiProcess_CalcTangentSpace |
         aiProcess_JoinIdenticalVertices
     );
+
 
     if (!scene || !scene->HasMeshes())
     {

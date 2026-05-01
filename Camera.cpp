@@ -2,8 +2,9 @@
 #include <cmath>
 
 void Camera::rotate(float deltaX, float deltaY) {
-    m_yaw += deltaX;
-    m_pitch += deltaY;
+    m_yaw += deltaX * 0.005f;
+    m_pitch += deltaY * 0.005f;
+
     
     if (m_pitch > qDegreesToRadians(89.0f))
         m_pitch = qDegreesToRadians(89.0f);

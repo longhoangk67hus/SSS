@@ -19,7 +19,9 @@ struct Vertex
     QVector3D position;
     QVector3D normal;
     QVector2D uv;
+    QVector3D tangent;
 };
+
 
 // =====================
 // Texture
@@ -39,8 +41,11 @@ struct Material
 {
     TextureData albedo;
     TextureData normal;
+    TextureData normalMap;       // Alternative name for normal
     TextureData roughness;
+    TextureData roughnessMap;    // Alternative name for roughness
     TextureData metallic;
+    TextureData aoMap;           // Ambient Occlusion map
 
     TextureData thickness;
     TextureData sssMask;
@@ -50,6 +55,7 @@ struct Material
     bool hasThickness = false;
     bool hasMask = false;
     bool hasTransmission = false;
+    bool hasAO = false;          // Flag for AO availability
 };
 
 // =====================

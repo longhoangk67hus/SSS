@@ -3,7 +3,6 @@
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLShaderProgram>
-#include <QOpenGLFramebufferObject>
 #include <QTimer>
 #include <QVector>
 #include <QMatrix4x4>
@@ -22,99 +21,58 @@ public:
     ~GLWidget() override;
 
 protected:
-    // Qt overrides
     void initializeGL() override;
     void resizeGL(int w, int h) override;
     void paintGL() override;
 
-    // input
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    // ===== INIT =====
-    bool loadShader(QOpenGLShaderProgram &prog,
-                    const QString &vs,
-                    const QString &fs);
+    // Helper to create FBOs
+    void initFBOs(int w, int h);
+    void deleteFBOs();
 
-    void initQuad();
-    void drawQuad();
-
-    void recreateFbos(int w, int h);
-
-    // ===== RENDER PASSES =====
-    void passGBuffer();
-    void passDepthFront();
-    void passDepthBack();
-    void passIrradiance();
-    void passBlur();
-    void passSSSFinal();
+    // Helper to load shaders
+    bool loadShader(QOpenGLShaderProgram &prog, const QString &vs, const QString &fs);
 
 private:
-    // ===== DATA =====
+    // Model and Camera
     QVector<Mesh> m_meshes;
     Camera m_camera;
-
-    QMatrix4x4 m_model;
     QMatrix4x4 m_proj;
+    QTimer m_timer;
 
-    QVector3D m_lightDir = QVector3D(-0.5f, -1.0f, -0.3f).normalized();
+    // Shaders
+    QOpenGLShaderProgram m_shaderShadow;   // Pass 1
+    QOpenGLShaderProgram m_shaderLighting; // Pass 2
+    QOpenGLShaderProgram m_shaderBlur;     // Pass 3 & 4
 
-    float m_near = 0.1f;
-    float m_far  = 100.0f;
+    // FBOs & Textures
+    GLuint m_fboShadow = 0;
+    GLuint m_texShadowDepth = 0; // Standard depth map [0,1]
+    GLuint m_texShadowDist = 0;  // Linear distance map (SSSGems style)
 
-    // ===== SHADERS =====
-    QOpenGLShaderProgram m_gbufferProgram;
-    QOpenGLShaderProgram m_depthProgram;
-    QOpenGLShaderProgram m_irradianceProgram;
-    QOpenGLShaderProgram m_blurProgram;
-    QOpenGLShaderProgram m_sssProgram;
+    GLuint m_fboA = 0;
+    GLuint m_texColorA = 0;      // RGB: Color, A: SSS Strength
+    GLuint m_texDepthA = 0;      // Scene linear depth for blur
 
-    // ===== FBO =====
-    QOpenGLFramebufferObject *m_gbufferFbo = nullptr;
-    QOpenGLFramebufferObject *m_depthFrontFbo = nullptr;
-    QOpenGLFramebufferObject *m_depthBackFbo  = nullptr;
-    QOpenGLFramebufferObject *m_irradianceFbo = nullptr;
-    QOpenGLFramebufferObject *m_blurFbo1 = nullptr;
-    QOpenGLFramebufferObject *m_blurFbo2 = nullptr;
-    QOpenGLFramebufferObject *m_finalFbo = nullptr;
+    GLuint m_fboB = 0;
+    GLuint m_texColorB = 0;      // Intermediate blur result
 
-    // ===== TEXTURE HANDLES =====
-    GLuint m_gNormalTex = 0;
-    GLuint m_gAlbedoTex = 0;
-
-    GLuint m_depthFrontTex = 0;
-    GLuint m_depthBackTex = 0;
-
-    GLuint m_irradianceTex = 0;
-    GLuint m_blurTex1 = 0;
-    GLuint m_blurTex2 = 0;
-
-    GLuint m_finalTex = 0;
-
-    // ===== QUAD =====
+    // Post-processing Quad
     GLuint m_quadVAO = 0;
     GLuint m_quadVBO = 0;
 
-    // ===== INPUT =====
-    QPoint m_lastMouse;
-    QTimer m_timer;
-
-    // ===== SSS PARAMS =====
-    QVector3D m_scatterColor = QVector3D(0.2f, 0.9f, 0.6f); // jade
-    float m_thicknessScale = 2.0f;
-    float m_intensity = 1.5f;
-
-    // ===== FLAGS =====
+    // Parameters
+    float m_sssWidth = 0.015f;
+    float m_thicknessScale = 40.0f;
+    float m_intensity = 1.0f;
     bool m_enableSSS = true;
 
-    // ===== BLUR =====
-    static constexpr int BLUR_RADIUS = 4;
-    std::vector<float> m_gaussianKernel;
-
-    // ===== CACHE =====
+    // Input state
+    QPoint m_lastMouse;
     int m_lastW = -1;
     int m_lastH = -1;
 };
