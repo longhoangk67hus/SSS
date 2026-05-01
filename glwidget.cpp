@@ -52,7 +52,7 @@ void GLWidget::resizeGL(int w, int h)
 void GLWidget::paintGL()
 {
     // Light Setup (EXACT SSSGems settings)
-    QVector3D lightPos(2.0f, 2.0f, 2.0f); 
+    QVector3D lightPos(0.0f, 2.0f, 2.0f); 
     QVector3D lightDir = -lightPos.normalized();
     float lightSize = 5.0f; 
 
