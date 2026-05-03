@@ -28,6 +28,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
     // Helper to create FBOs
@@ -65,9 +66,15 @@ private:
     GLuint m_quadVAO = 0;
     GLuint m_quadVBO = 0;
 
-    // Parameters
-    float m_sssWidth = 0.015f;
-    float m_thicknessScale = 40.0f;
+    struct SSSProfile {
+        QString name;
+        QVector3D scatterColor;
+        float thicknessScale;
+        float sssWidth;
+    };
+    QVector<SSSProfile> m_profiles;
+    int m_currentProfileIdx = 0;
+
     float m_intensity = 1.0f;
     bool m_enableSSS = true;
 
