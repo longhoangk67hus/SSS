@@ -49,6 +49,9 @@ private:
     QOpenGLShaderProgram m_shaderShadow;   // Pass 1
     QOpenGLShaderProgram m_shaderLighting; // Pass 2
     QOpenGLShaderProgram m_shaderBlur;     // Pass 3 & 4
+    QOpenGLShaderProgram m_shaderCombine; // Pass 5: combine
+
+
 
     // FBOs & Textures
     GLuint m_fboShadow = 0;
@@ -65,6 +68,10 @@ private:
     // Post-processing Quad
     GLuint m_quadVAO = 0;
     GLuint m_quadVBO = 0;
+
+    // FBO C
+    GLuint m_fboC      = 0;
+    GLuint m_texColorC = 0;
 
     struct SSSProfile {
         QString name;

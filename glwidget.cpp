@@ -37,6 +37,7 @@ void GLWidget::initializeGL()
     if (!loadShader(m_shaderShadow, "../shaders/vertexDepth.vert", "../shaders/fragmentDepth.frag")) qDebug() << "Shadow shader failed";
     if (!loadShader(m_shaderLighting, "../shaders/vertex.vert", "../shaders/fragment.frag")) qDebug() << "Lighting shader failed";
     if (!loadShader(m_shaderBlur, "../shaders/sssBlur.vert", "../shaders/sssBlur.frag")) qDebug() << "Blur shader failed";
+    if (!loadShader(m_shaderCombine, "../shaders/sssBlur.vert", "../shaders/combine.frag")) qDebug() << "Combine shader failed";
 
     // Quad for post-processing
     float quadVertices[] = {
@@ -179,21 +180,81 @@ void GLWidget::paintGL()
         glBindVertexArray(0);
         m_shaderBlur.release();
 
-        // PASS 4: Vertical Blur -> Screen
-        glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+        // PASS 4: Vertical Blur -> FBO C (thay vì thẳng ra screen)
+        glBindFramebuffer(GL_FRAMEBUFFER, m_fboC);  // đổi từ defaultFramebufferObject()
         glViewport(0, 0, width(), height());
-        glClear(GL_COLOR_BUFFER_BIT); 
+        glClear(GL_COLOR_BUFFER_BIT);
         m_shaderBlur.bind();
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texColorB); m_shaderBlur.setUniformValue("u_colorTex", 0);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, m_texDepthA); m_shaderBlur.setUniformValue("u_depthTex", 1);
         m_shaderBlur.setUniformValue("u_dir", QVector2D(0.0f, 1.0f));
         m_shaderBlur.setUniformValue("u_sssWidth", profile.sssWidth);
         m_shaderBlur.setUniformValue("u_fov", 45.0f);
-        
         glBindVertexArray(m_quadVAO);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindVertexArray(0);
         m_shaderBlur.release();
+
+        // PASS 5: Combine (blur result + specular) -> Screen
+        glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+        glViewport(0, 0, width(), height());
+        glClear(GL_COLOR_BUFFER_BIT);
+        m_shaderCombine.bind();
+
+        // Blur result (diffuse + SSS đã blur)
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_texColorC);
+        m_shaderCombine.setUniformValue("u_blurredTex", 0);
+
+        // Depth để reconstruct normal cho specular
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, m_texDepthA);
+        m_shaderCombine.setUniformValue("u_depthTex", 1);
+
+        // Material maps — nếu có
+        if (m_meshes[0].material().albedo.isValid()) {
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, m_meshes[0].material().albedo.id);
+            m_shaderCombine.setUniformValue("u_albedoMap", 2);
+            m_shaderCombine.setUniformValue("u_hasAlbedoMap", true);
+        } else {
+            m_shaderCombine.setUniformValue("u_hasAlbedoMap", false);
+        }
+
+        if (m_meshes[0].material().roughness.isValid()) {
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, m_meshes[0].material().roughness.id);
+            m_shaderCombine.setUniformValue("u_roughnessMap", 3);
+            m_shaderCombine.setUniformValue("u_hasRoughnessMap", true);
+        } else {
+            m_shaderCombine.setUniformValue("u_hasRoughnessMap", false);
+        }
+
+        if (m_meshes[0].material().metallic.isValid()) {
+            glActiveTexture(GL_TEXTURE4);
+            glBindTexture(GL_TEXTURE_2D, m_meshes[0].material().metallic.id);
+            m_shaderCombine.setUniformValue("u_specularMap", 4);
+            m_shaderCombine.setUniformValue("u_hasSpecularMap", true);
+        } else {
+            m_shaderCombine.setUniformValue("u_hasSpecularMap", false);
+        }
+
+        // Light & camera uniforms cho specular
+        m_shaderCombine.setUniformValue("u_lightDir", lightDir);
+        m_shaderCombine.setUniformValue("u_resolution", QVector2D(width(), height()));
+        m_shaderCombine.setUniformValue("u_near", 0.01f);
+        m_shaderCombine.setUniformValue("u_far", 100.0f);
+
+        // Fallback values nếu không có texture
+        m_shaderCombine.setUniformValue("u_materialColor", QVector3D(0.0f, 0.659f, 0.420f));
+        m_shaderCombine.setUniformValue("u_specularStrength", 0.3f);
+        m_shaderCombine.setUniformValue("u_roughnessValue", 0.4f);
+
+        glBindVertexArray(m_quadVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+        m_shaderCombine.release();
+
 
         glEnable(GL_DEPTH_TEST); // Restore
     }
@@ -255,6 +316,17 @@ void GLWidget::initFBOs(int w, int h)
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texColorB, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    // Initialize FBO C (Combine output — blur vertical kết quả lưu vào đây thay vì screen)
+    glGenFramebuffers(1, &m_fboC);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_fboC);
+    glGenTextures(1, &m_texColorC);
+    glBindTexture(GL_TEXTURE_2D, m_texColorC);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texColorC, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
     m_lastW = w; m_lastH = h;
 }
 
@@ -273,6 +345,10 @@ void GLWidget::deleteFBOs()
     if (m_fboB) glDeleteFramebuffers(1, &m_fboB);
     if (m_texColorB) glDeleteTextures(1, &m_texColorB);
     m_fboB = 0; m_texColorB = 0;
+
+    if (m_fboC)      glDeleteFramebuffers(1, &m_fboC);
+    if (m_texColorC) glDeleteTextures(1, &m_texColorC);
+    m_fboC = 0; m_texColorC = 0;
 }
 
 bool GLWidget::loadShader(QOpenGLShaderProgram &prog, const QString &vs, const QString &fs)
@@ -283,7 +359,7 @@ bool GLWidget::loadShader(QOpenGLShaderProgram &prog, const QString &vs, const Q
     return prog.link();
 }
 
-
+#pragma region InputKey
 void GLWidget::mousePressEvent(QMouseEvent *event) { m_lastMouse = event->pos(); }
 void GLWidget::mouseMoveEvent(QMouseEvent *event) {
     int dx = event->position().x() - m_lastMouse.x();
@@ -311,3 +387,4 @@ void GLWidget::keyPressEvent(QKeyEvent *event) {
         }
     }
 }
+#pragma endregion InputKey

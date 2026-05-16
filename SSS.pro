@@ -22,27 +22,30 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     mesh.cpp \
-    src/main.cpp \
-    src/glwidget.cpp \
-    src/Mesh.cpp \
-    src/camera.cpp
+    main.cpp \
+    glwidget.cpp \
+    Mesh.cpp \
+    camera.cpp
 
 HEADERS += \
     camera.h \
     glwidget.h \
     mainwindow.h \
     mesh.h \
-    src/glwidget.h \
-    src/Mesh.h \
-    src/camera.h
+    glwidget.h \
+    Mesh.h \
+    camera.h
 
 FORMS += \
     mainwindow.ui
 
 DISTFILES += \
     Model/zen_monk_GOLD.obj \
+    Shaders/combine.frag \
     Shaders/fragment.frag \
     Shaders/fragmentDepth.frag \
+    Shaders/sssBlur.frag \
+    Shaders/sssBlur.vert \
     Shaders/vertex.vert \
     Shaders/vertexDepth.vert \
     Texture/nefrit_zedun_texture_BaseColor.png \
